@@ -1,6 +1,6 @@
 # Tablet Helper
 
-Current version: 1.4.9
+Current version: 1.5.0
 
 Requires POE2Fixer 364 or newer.
 
@@ -79,15 +79,16 @@ The roll ranges of the value filters are built in. After a game patch you can ov
 entries with an optional `config/tablet_mod_ranges.json`:
 
 ```json
-{ "mods": [ { "id": "TowerDroppedItemRarityIncrease", "min": 8, "max": 14, "unit": "percent" } ] }
+{ "version": 2, "mods": [ { "id": "TowerDroppedItemRarityIncrease", "min": 8, "max": 14, "unit": "percent" } ] }
 ```
+
+Write the numbers the tooltip shows. A file without `"version": 2` comes from an older version of the plugin
+and is not used.
 
 ## Known limits
 
-- The bonus list and roll ranges follow patch 0.5.5. A bonus added by a later patch is not
+- The bonus list and roll ranges follow patch 1.0.1. A bonus added by a later patch is not
   listed until the plugin is updated; use the modifier dump to report its id.
-- The value fields of "seconds" bonuses compare against the value the game stores, which has not
-  been checked against the tooltip for every bonus.
 - Tablets are recognised by their item path (`TowerAugment`), so unique tablets count as their
   base type.
 - Languages: the plugin follows the program language. A profile made with **New** or

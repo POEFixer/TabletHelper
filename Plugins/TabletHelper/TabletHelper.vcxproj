@@ -102,16 +102,24 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\common\FileUtil.h" />
     <ClInclude Include="src\HighlightRenderer.h" />
     <ClInclude Include="src\ItemRects.h" />
+    <ClInclude Include="src\SavedRules.h" />
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\TabletBonusCatalog.h" />
+    <ClInclude Include="src\ShopInventories.h" />
+    <ClInclude Include="src\TabletCache.h" />
+    <ClInclude Include="src\TabletEvaluate.h" />
     <ClInclude Include="src\TabletHelperPlugin.h" />
     <ClInclude Include="src\TabletMatch.h" />
+    <ClInclude Include="src\TabletRanges.generated.h" />
     <ClInclude Include="src\TabletRanges.h" />
+    <ClInclude Include="src\TabletRules.h" />
     <ClInclude Include="src\TabletScanner.h" />
     <ClInclude Include="src\TabletTypes.h" />
     <ClInclude Include="src\TextUtil.h" />
+    <ClInclude Include="src\TypeLabels.h" />
     <ClInclude Include="src\TabletWorker.h" />
     <ClInclude Include="src\lang_en.generated.h" />
     <ClInclude Include="lib\nlohmann\json.hpp" />

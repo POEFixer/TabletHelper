@@ -2,16 +2,12 @@
 
 // In-game drawing of the highlighted tablets (render thread only).
 //
-// Layout (label text, fitted font sizes, positions) is computed once per worker
-// Frame and font size and reused every frame; a frame then costs one rectangle,
-// line or star per tablet plus the cached text runs. Everything stays inside the
-// tablet's own cell: every type name of a window is drawn at one shared size
-// (a name too long for its cell uses a three-letter code), bonus names are
-// shortened with an ellipsis, a "+N" line stands for those that do not fit, and
-// a cell with no room for names shows a check-mark count instead. Coordinates
-// are pixel-snapped. Names are translated here, on the render thread, into the
-// program language (PluginI18n); a language switch or a font reload rebuilds the
-// layouts.
+// Layouts (texts in the program language, fitted sizes, pixel-snapped positions) are
+// built once and reused until the worker's Frame, the font, the language or a setting
+// they depend on changes. Everything stays inside the tablet's own cell: every type
+// name of a window is drawn at one shared size (a name too long for its cell uses a
+// three-letter code), bonus names are cut with "...", a "+N" line stands for those that
+// do not fit, and a cell with no room for names shows a check-mark count instead.
 
 #include "Settings.h"
 #include "TabletWorker.h"

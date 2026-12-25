@@ -3,15 +3,16 @@
 // The scan worker: everything that reads the game runs here, off the render
 // thread. It asks the host for an inventory scan, reads the result one host
 // cycle later, finds the tablets drawn on screen, reads each new tablet's
-// modifiers once (a few per pass), evaluates the filter rules and publishes an
-// immutable Frame. DrawUI only draws the latest Frame.
+// modifiers (a few per pass, kept in TabletCache.h), evaluates the filter rules
+// and publishes an immutable Frame. DrawUI only draws the latest Frame.
 //
 // Inputs from the render thread: a heartbeat every DrawUI (in game, foreground,
 // display size, area counter) and a copy of the filter rules on every change.
 // Without a recent heartbeat the worker idles and stops scanning.
 
 #include "ItemRects.h"
-#include "TabletMatch.h"
+#include "TabletCache.h"
+#include "TabletEvaluate.h"
 #include "../../../POEFixer/plugin_sdk/PluginSDK.h"
 
 #include <atomic>
@@ -22,7 +23,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 namespace TabletHelper {
@@ -30,9 +30,12 @@ namespace TabletHelper {
 struct TabletDraw {
     ScreenRect rect;
     Evaluation eval;
+
+    bool operator==(const TabletDraw&) const = default;
 };
 
-// One published result. Never modified after publication.
+// One published result. Never modified after publication; a pass that finds the same
+// keeps it, so the renderer measures its texts once and not at every pass.
 struct Frame {
     uint64_t areaCounter = 0;
     std::vector<TabletDraw> items;  // highlighted tablets only
@@ -43,7 +46,7 @@ struct WorkerStats {
     int highlighted = 0;         // of those, matched by the current rules
     int pendingReads = 0;        // visible tablets whose modifiers are not read yet
     int cachedTablets = 0;
-    bool itemWindowOpen = false; // an inventory or stash grid was drawn at the last read
+    bool itemWindowOpen = false; // an item window was drawn at the last read
     uint64_t passes = 0;
     uint64_t modReads = 0;
     uint64_t modReadFailures = 0;
@@ -70,20 +73,14 @@ public:
     std::shared_ptr<const Frame> Latest() const;
     WorkerStats Stats() const;
 
-    // Mod dump for the Diagnostics card: every tablet the host currently lists
-    // (drawn or remembered), up to maxItems. Runs on the calling thread.
+    // Mod dump for the Diagnostics card: every tablet the host lists (drawn or
+    // remembered; shops are not listed), up to maxItems. Reads the game on the
+    // calling thread.
     static std::string BuildModDump(const PluginSDK::Context* ctx, int maxItems);
 
 private:
     using Clock = std::chrono::steady_clock;
 
-    struct CacheEntry {
-        std::string path;
-        std::string baseType;
-        std::shared_ptr<const ParsedTablet> parsed;
-        Clock::time_point lastSeen{};
-        Clock::time_point nextReadAttempt{};
-    };
     struct Visible {
         ScreenRect rect;
         std::shared_ptr<const ParsedTablet> parsed;
@@ -92,7 +89,13 @@ private:
     void Loop();
     static int TickSEH(TabletWorker* self);
     int TickGuarded();
+    bool Stopping();
     void Tick();
+    void RequestScan(Clock::time_point now);
+    // The shops the host reads for this plugin (ShopInventories.h), appended.
+    void AppendShops(Clock::time_point now, std::vector<PluginSDK::Inventory>& inventories) const;
+    // False while the host still shows the previous area's reading: nothing was read.
+    bool ReadingOfThisArea(const std::vector<PluginSDK::Inventory>& inventories, float displayW, float displayH);
     void ReadPass(Clock::time_point now, const FilterConfig& filter, float displayW, float displayH);
     void EvaluateAndPublish(const FilterConfig& filter, uint64_t area);
     void PublishEmpty(uint64_t area);
@@ -121,14 +124,18 @@ private:
     WorkerStats m_stats;
 
     // Worker-thread state.
-    std::unordered_map<uintptr_t, CacheEntry> m_cache;
+    TabletCache m_cache;
     std::vector<Visible> m_visible;
     uint64_t m_cacheArea = 0;
+    bool m_areaUnconfirmed = false;  // no reading of m_cacheArea seen yet
     uint64_t m_evaluatedRev = ~0ull;
     bool m_requestPending = false;
     bool m_itemWindowOpen = false;
+    bool m_stashOpen = false;
     bool m_publishedEmpty = true;
     Clock::time_point m_lastRequest{};
+    Clock::time_point m_lastShopRequest{};
+    Clock::time_point m_lastMerchantRequest{};
     Clock::time_point m_faultBackoffUntil{};
 };
 

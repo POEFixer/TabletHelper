@@ -1,13 +1,14 @@
 #pragma once
 
-// Tablet Helper: highlights Precursor Tablets in every open item window
-// (inventory, stash tabs, the Tablet stash, guild stash, merchant), coloured per
-// type and filtered by bonuses, roll values and uses left.
+// Tablet Helper: highlights Precursor Tablets in every open item window (inventory,
+// stash tabs, the Tablet stash, guild stash, shops, the player's own merchant), coloured
+// per type and filtered by bonuses, roll values and uses left.
 //
 // Threads: the render thread owns the settings, the settings tab and drawing;
 // TabletWorker reads the game and publishes immutable frames.
 
 #include "HighlightRenderer.h"
+#include "SavedRules.h"
 #include "Settings.h"
 #include "TabletRanges.h"
 #include "TabletWorker.h"
@@ -42,9 +43,16 @@ public:
 private:
     using Clock = std::chrono::steady_clock;
 
-    // State changes from the settings tab: re-send the rules to the worker and
-    // save about a second after the last edit.
+    // After an edit in the settings tab: sends the rules to the worker and saves about a
+    // second after the last edit.
     void MarkChanged();
+    // Reads config/settings.json. A file that exists but cannot be opened is left alone
+    // and read again (PumpSettingsFile) until it opens or the user changes a setting.
+    void LoadSettings();
+    // Every drawn frame: that retry and the delayed save.
+    void PumpSettingsFile();
+    // Right after loading: takes out what the settings tab cannot show (SavedRules.h).
+    void CleanLoadedRules();
     void PushFilter();
     void SaveIfDue(bool force);
 
@@ -68,8 +76,11 @@ private:
     bool m_running = false;
     bool m_loaded = false;
     bool m_filterDirty = false;
-    bool m_saveDirty = false;
+    bool m_saveDirty = false;    // an edit not written yet, also after a write that failed
+    bool m_saveFailing = false;  // the last write failed: logged once until one succeeds
     Clock::time_point m_saveDue{};
+    PfIo::SaveGuard m_saveGuard;
+    Clock::time_point m_nextLoadTry{};
 
     // Settings-tab only state (not persisted).
     std::unordered_map<std::string, std::string> m_bonusSearch;  // per type key

@@ -1,5 +1,6 @@
 #include "HighlightRenderer.h"
 #include "TextUtil.h"
+#include "TypeLabels.h"
 
 #include "../../../POEFixer/plugin_sdk/PluginUi.h"
 
@@ -14,10 +15,8 @@ namespace {
 
 namespace I18n = PluginSDK::I18n;
 
-// The label drawn on the tablet, in the program language.
 const char* ShortName(std::string_view typeKey) { return I18n::Tr(TypeShortKey(typeKey)); }
 
-// The three-letter label used when the short name does not fit the cell.
 const char* Abbreviation(std::string_view typeKey) {
     const char* key = TypeAbbreviationKey(typeKey);
     return key ? I18n::Tr(key) : "?";
@@ -127,7 +126,6 @@ void HighlightRenderer::BuildLayouts(const Frame& frame, const TabletHelperConfi
         }
         const float bottom = L.max.y - pad;
 
-        // Uses-left badge, bottom-right.
         if (s.showUsesLeft && item.eval.usesLeft >= 0) {
             char buf[16];
             std::snprintf(buf, sizeof(buf), "\xC3\x97%d", item.eval.usesLeft);  // "×N"

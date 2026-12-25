@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+- Tablets in vendor windows, other players' shops and your own Manage Shop window are highlighted.
+- The highlight follows a tablet you roll, move, reforge or identify.
+- Roll limits work for reduced Tribute costs, slower Delirium Fog and the chance to cost no Tribute, and follow game 1.0.1.
+- The bonus list names every tablet modifier of the game. Saved rules are carried over.
+- The Conquerors unique tablet shows its uses left.
+- "Matched bonuses" works with "Type name" switched off, and no old badge with the uses left stays when "Read tablet modifiers" is off.
+- A locked or damaged settings file no longer costs you your profiles.
+
 ## 1.4.9
 
 - Built with the current plugin SDK headers (desktop 398: Path of Exile 2 1.0). Nothing changes in what the plugin does.

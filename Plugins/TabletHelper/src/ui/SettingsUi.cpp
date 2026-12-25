@@ -1,19 +1,16 @@
-// Tablet Helper settings tab (drawn under the host's Enabled header).
-// One card per topic, one measured label column per card, widths from the
-// available region, wrapped tooltips, dimmed (not hidden) dependent controls,
-// stable ### ids. Every edit goes through MarkChanged(): the worker gets the new
-// rules at once and the file is saved about a second after the last edit.
-// Every text is a key of lang/en.json, looked up here in the program language
-// (PluginI18n); nothing translated is kept across frames except the bonus order,
-// rebuilt when the language changes.
+// Tablet Helper settings tab (drawn under the host's Enabled header): one card per
+// topic, dependent controls dimmed instead of hidden, stable ### ids. Every edit goes
+// through MarkChanged(). Every text is a key of lang/en.json, looked up here in the
+// program language (PluginI18n); nothing translated is kept across frames except the
+// bonus order, rebuilt when the language changes.
 
 #include "../TabletHelperPlugin.h"
 #include "../TabletBonusCatalog.h"
 #include "../TextUtil.h"
+#include "../TypeLabels.h"
 
 #include "../../../../POEFixer/imgui/IconsFontAwesome6.h"
 #include "../../../../POEFixer/imgui/imgui.h"
-#include "../../../../POEFixer/imgui/imgui_internal.h"  // ImTextInitClassifiers
 #include "../../../../POEFixer/plugin_sdk/PluginUi.h"
 
 #include <algorithm>
@@ -52,13 +49,22 @@ std::string Num2(double v) {
     return buf;
 }
 
+// A roll in the unit the tooltip shows it in.
+std::string WithUnit(int value, TabletHelper::RangeUnit unit) {
+    switch (unit) {
+    case TabletHelper::RangeUnit::Percent: return I18n::TrF("unit_percent", { { "value", Num(value) } });
+    case TabletHelper::RangeUnit::Seconds: return I18n::TrF("unit_seconds", { { "value", Num(value) } });
+    case TabletHelper::RangeUnit::Flat: break;
+    }
+    return Num(value);
+}
+
 // "<icon>  <text>###<id>": a button label whose ImGui id is the same in every language.
 std::string IconLabel(const char* icon, const char* text, const char* id) {
     return std::string(icon) + "  " + text + "###" + id;
 }
 
-// Marks where a slider's own number goes in a translated text (a TrF argument); NumberFormat
-// turns the first mark into the conversion (TextUtil.h).
+// A TrF argument; NumberFormat turns it into the slider's conversion (TextUtil.h).
 constexpr const char* kValue = TabletHelper::kNumberMark;
 using TabletHelper::NumberFormat;
 
@@ -85,8 +91,8 @@ std::string RuleSummary(const TypeConfig& t, bool readMods) {
     } else {
         s = I18n::TrF("types_rule_bonuses", { { "count", Num(sel) } });
     }
-    // Parts are joined by a middle dot drawn by code (as Waystone Helper does): a comma or a
-    // space between two translated phrases reads wrong in some languages.
+    // Parts are joined by a middle dot drawn by code: a comma or a space between two
+    // translated phrases reads wrong in some languages.
     constexpr const char* kSeparator = "  \xC2\xB7  ";
     if (t.minUsesLeft > 0) s += kSeparator + I18n::TrF("types_rule_uses", { { "count", Num(t.minUsesLeft) } });
     if (!readMods && (sel > 0 || t.minUsesLeft > 0)) s += std::string(kSeparator) + I18n::Tr("types_rule_paused");
@@ -129,10 +135,6 @@ void WarningLine(const char* text) {
 void TabletHelperPlugin::DrawSettings() {
     if (!ctx()->ImGuiContext) return;  // incompatible host: no ImGui context to draw into
     ImGui::SetCurrentContext(static_cast<ImGuiContext*>(ctx()->ImGuiContext));
-    // ImGui 1.93 keeps its word-wrap character classes in a per-DLL static that
-    // only the copy which builds the font atlas initialises (the host's). This
-    // DLL's copy wraps our text, so set it up here (idempotent, one check).
-    ImTextInitClassifiers();
     if (!m_loaded) {
         Ui::Hint(I18n::Tr("status_incompatible"));
         return;
@@ -163,18 +165,20 @@ void TabletHelperPlugin::DrawSettings() {
     ImGui::Spacing();
     ImGui::PopID();
 
+    PumpSettingsFile();
     if (m_filterDirty) PushFilter();
-    SaveIfDue(false);
 }
 
-// ---------------------------------------------------------------------------
-// Status: what the plugin does and what it sees right now
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionStatus() {
     Ui::BeginCard("##status");
     Ui::Heading(ICON_FA_GEM, I18n::Tr("status_title"), I18n::Tr("status_help"));
     Ui::Hint(I18n::Tr("status_hint"));
     ImGui::Spacing();
+    if (m_saveGuard.Holding()) {
+        WarningLine(m_saveGuard.Reason() == PfIo::LoadStatus::Corrupt ? I18n::Tr("status_settings_corrupt")
+                                                                      : I18n::Tr("status_settings_unreadable"));
+        ImGui::Spacing();
+    }
 
     const auto st = m_worker ? m_worker->Stats() : TabletHelper::WorkerStats{};
     const Ui::Palette pal = Ui::Colors();
@@ -199,9 +203,6 @@ void TabletHelperPlugin::DrawSectionStatus() {
     ImGui::Spacing();
 }
 
-// ---------------------------------------------------------------------------
-// Highlight style
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionHighlight() {
     auto& s = m_settings;
     Ui::BeginCard("##highlight");
@@ -229,9 +230,6 @@ void TabletHelperPlugin::DrawSectionHighlight() {
     ImGui::Spacing();
 }
 
-// ---------------------------------------------------------------------------
-// Labels drawn on the tablets
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionLabels() {
     auto& s = m_settings;
     Ui::BeginCard("##labels");
@@ -239,19 +237,15 @@ void TabletHelperPlugin::DrawSectionLabels() {
 
     if (Ui::Check(I18n::Tr("labels_type_name"), "showLabel", &s.showLabel, I18n::Tr("labels_type_name_tip")))
         MarkChanged();
-    ImGui::Indent();
-    ImGui::BeginDisabled(!s.showLabel);
     if (Ui::Check(I18n::Tr("labels_matched_bonuses"), "showBonuses", &s.showMatchedBonuses,
                   I18n::TrF("labels_matched_bonuses_tip", { { "check", "\xEF\x80\x8C" "N" } }).c_str()))
         MarkChanged();
-    ImGui::EndDisabled();
-    ImGui::Unindent();
     if (Ui::Check(I18n::Tr("labels_uses_left"), "showUses", &s.showUsesLeft,
                   I18n::TrF("labels_uses_left_tip", { { "badge", "\xC3\x97N" } }).c_str()))
         MarkChanged();
 
     ImGui::Spacing();
-    const bool anyText = s.showLabel || s.showUsesLeft;
+    const bool anyText = s.showLabel || s.showUsesLeft || s.showMatchedBonuses;
     ImGui::BeginDisabled(!anyText);
     const char* colourLabel = I18n::Tr("labels_text_colour");
     const char* sizeLabel = I18n::Tr("labels_text_size");
@@ -297,9 +291,6 @@ void TabletHelperPlugin::DrawSectionLabels() {
     ImGui::Spacing();
 }
 
-// ---------------------------------------------------------------------------
-// Detection
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionDetection() {
     auto& s = m_settings;
     Ui::BeginCard("##detection");
@@ -322,9 +313,6 @@ void TabletHelperPlugin::DrawSectionDetection() {
     ImGui::Spacing();
 }
 
-// ---------------------------------------------------------------------------
-// Filter profiles
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionProfiles() {
     auto& s = m_settings;
     auto& profiles = s.profiles;
@@ -407,9 +395,7 @@ void TabletHelperPlugin::DrawSectionProfiles() {
     ImGui::Spacing();
 }
 
-// ---------------------------------------------------------------------------
-// Tablet types: one row per type, one editor open at a time
-// ---------------------------------------------------------------------------
+// One row per type; the editor of one type is open at a time.
 void TabletHelperPlugin::DrawSectionTypes() {
     auto& types = m_settings.ActiveTypes();
     Ui::BeginCard("##types");
@@ -425,7 +411,7 @@ void TabletHelperPlugin::DrawSectionTypes() {
                           ImVec2(ListWidth(), 0.0f))) {
         float nameW = 0.0f;
         for (const auto& t : types)
-            nameW = (std::max)(nameW, ImGui::CalcTextSize(I18n::Tr(TabletHelper::TypeNameKey(t.key))).x);
+            nameW = (std::max)(nameW, ImGui::CalcTextSize(I18n::Tr(TabletHelper::RuleNameKey(t.key))).x);
         ImGui::TableSetupColumn("##on", ImGuiTableColumnFlags_WidthFixed,
                                 ImGui::GetFrameHeight() * 2.0f + st.ItemInnerSpacing.x);
         ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthFixed, nameW + st.ItemSpacing.x);
@@ -445,7 +431,7 @@ void TabletHelperPlugin::DrawSectionTypes() {
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImGui::BeginDisabled(!t.enabled);
-            ImGui::TextUnformatted(I18n::Tr(TabletHelper::TypeNameKey(t.key)));
+            ImGui::TextUnformatted(I18n::Tr(TabletHelper::RuleNameKey(t.key)));
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             const std::string summary = RuleSummary(t, m_settings.readMods);
@@ -477,7 +463,7 @@ void TabletHelperPlugin::DrawSectionTypes() {
 void TabletHelperPlugin::DrawTypeEditor(TypeConfig& t) {
     ImGui::PushID(t.key.c_str());
     ImGui::PushID("editor");
-    const std::string title = I18n::TrF("editor_title", { { "type", I18n::Tr(TabletHelper::TypeNameKey(t.key)) } });
+    const std::string title = I18n::TrF("editor_title", { { "type", I18n::Tr(TabletHelper::RuleNameKey(t.key)) } });
     Ui::Heading(ICON_FA_FILTER, title.c_str());
 
     const bool readMods = m_settings.readMods;
@@ -550,8 +536,7 @@ bool TabletHelperPlugin::DrawValueField(const char* id, int* v, int lo, int hi) 
     return changed;
 }
 
-// The type's bonuses in display order: by category, then by label in the program
-// language. Rebuilt when the language changes.
+// By category, then by label in the program language.
 const std::vector<const TabletHelper::Bonus*>& TabletHelperPlugin::OrderedBonuses(const std::string& typeKey) {
     const uint64_t revision = I18n::Revision();
     if (revision != m_bonusOrderRevision) {
@@ -693,28 +678,25 @@ void TabletHelperPlugin::DrawBonusTable(TypeConfig& t) {
         }
         Ui::Tip(I18n::Tr("bonuses_required_tip"));
 
-        const TabletHelper::ModRange* rg = m_ranges.For(b.NormId);
-        if (!rg && !b.NormIdStripped.empty()) rg = m_ranges.For(b.NormIdStripped);
-        if (rg && rg->min != rg->max) {
-            auto& vr = t.valueFilters[b.Id];
-            const int lo = rg->min < 0 ? rg->min : 0;
-            const int hi = (std::max)(rg->max, 1) * 4;  // generous: a patch may raise the rolls
-            const bool pct = rg->unit == "percent";
-            const bool secs = rg->unit == "seconds";
-            auto withUnit = [&](int value) {
-                if (pct) return I18n::TrF("unit_percent", { { "value", Num(value) } });
-                if (secs) return I18n::TrF("unit_seconds", { { "value", Num(value) } });
-                return Num(value);
+        if (const TabletHelper::ModRange* rg = m_ranges.For(b)) {
+            const auto saved = t.valueFilters.find(b.Id);
+            TabletHelperConfig::ValueRange limit = saved != t.valueFilters.end() ? saved->second : TabletHelperConfig::ValueRange{};
+            const TabletHelperConfig::ValueRange bounds = TabletHelper::FieldBounds(*rg);
+            auto limitField = [&](const char* id, int* v, const char* tipKey) {
+                ImGui::TableNextColumn();
+                const bool changed = DrawValueField(id, v, bounds.min, bounds.max);
+                // Worded only when shown: two texts for each of about a hundred rows.
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort))
+                    Ui::Tip(I18n::TrF(tipKey, { { "min", WithUnit(rg->min, rg->unit) }, { "max", WithUnit(rg->max, rg->unit) } }).c_str());
+                return changed;
             };
-            const std::string minText = withUnit(rg->min);
-            const std::string maxText = withUnit(rg->max);
-            ImGui::TableNextColumn();
-            if (DrawValueField("##min", &vr.min, lo, hi)) MarkChanged();
-            Ui::Tip(I18n::TrF("bonuses_min_tip", { { "min", minText }, { "max", maxText } }).c_str());
-            ImGui::TableNextColumn();
-            if (DrawValueField("##max", &vr.max, lo, hi)) MarkChanged();
-            Ui::Tip(I18n::TrF("bonuses_max_tip", { { "min", minText }, { "max", maxText } }).c_str());
-            if (vr.min == 0 && vr.max == 0) t.valueFilters.erase(b.Id);
+            const bool minChanged = limitField("##min", &limit.min, I18n::Key("bonuses_min_tip"));
+            const bool maxChanged = limitField("##max", &limit.max, I18n::Key("bonuses_max_tip"));
+            if (minChanged || maxChanged) {
+                if (limit.min == 0 && limit.max == 0) t.valueFilters.erase(b.Id);
+                else t.valueFilters[b.Id] = limit;
+                MarkChanged();
+            }
         } else {
             ImGui::TableNextColumn();
             ImGui::TextDisabled("-");
@@ -736,9 +718,6 @@ void TabletHelperPlugin::DrawBonusTable(TypeConfig& t) {
     ImGui::EndTable();
 }
 
-// ---------------------------------------------------------------------------
-// Diagnostics (collapsed)
-// ---------------------------------------------------------------------------
 void TabletHelperPlugin::DrawSectionDiagnostics() {
     if (Ui::BeginDiagnostics(I18n::Tr("diag_tip"))) {
         const auto st = m_worker ? m_worker->Stats() : TabletHelper::WorkerStats{};
