@@ -55,8 +55,9 @@ POEFixer window is open the highlights are drawn behind it.
 - *Text outline*: a thin black outline around label text.
 
 **Detection**
-- *Read tablet modifiers*: reads each tablet's modifiers once, when it first appears. Needed for
-  uses left and every bonus filter. Off: every enabled type is highlighted by type only.
+- *Read tablet modifiers*: reads each tablet's modifiers when it first appears, and again after you
+  use currency or while the tablet is unidentified. Needed for uses left and every bonus filter.
+  Off: every enabled type is highlighted by type only.
 - *Refresh every*: how often the open windows are checked (50 to 1000 ms, default 150). With no
   item window open the plugin checks at most every 300 ms.
 
